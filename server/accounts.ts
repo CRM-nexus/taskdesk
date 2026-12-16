@@ -19,6 +19,7 @@ import { type Person, getPerson, isMultiplayer, listPeople } from './people.ts';
 import type { Ctx } from './ctx.ts';
 import { listTasks } from './store.ts';
 import { claudeInstalled } from './claudebin.ts';
+import { claudeLoginWorks } from './modelready.ts';
 import { cancelFullFlow, freshToken, getFullFlow, isFullFlow, scopesOf, startFullLogin, submitFullCode } from './claudelogin.ts';
 import { type SetupView, cancelSetupFlow, deleteFullLogin, writeFullLogin, claudeForSetup, deleteToken, getSetupFlow, isClaudeToken, readToken, startSetupToken, submitSetupCode, writeToken } from './tokenstore.ts';
 import { keychainDelete, keychainRead, keychainWrite } from '../kit/lib/secrets.mjs';
@@ -413,15 +414,22 @@ async function load(): Promise<Account[]> {
   return out;
 }
 
+/** Only a definite logout counts. Older CLIs may not answer. */
+async function cliLoginExpired(): Promise<boolean> {
+  const cli = claudeForSetup();
+  return !!cli && (await claudeLoginWorks(cli)) === false;
+}
+
 /** Without taskdesk: only the login Claude Code uses now, with its usage. */
 async function loadLiveOnly(): Promise<Account[]> {
   const me = cliLogin();
   if (!me) return [];
-  const c = (await readItem(LIVE, user()))?.claudeAiOauth as Creds | undefined;
+  const expired = await cliLoginExpired();
+  const c = expired ? undefined : ((await readItem(LIVE, user()))?.claudeAiOauth as Creds | undefined);
   const usage = c?.accessToken && (c.expiresAt ?? 0) > Date.now() + 60_000 ? await fetchUsage(c.accessToken) : null;
   if (usage) saveUsage(me.email, usage);
   const shown = usage ?? loadCache()[me.email] ?? null;
-  return [{ n: 1, ...me, active: true, expired: false, usage: shown ? resetPassed(shown) : null, source: usage ? 'live' : shown ? 'cached' : 'none' }];
+  return [{ n: 1, ...me, active: true, expired, usage: shown ? resetPassed(shown) : null, source: usage ? 'live' : shown ? 'cached' : 'none' }];
 }
 
 /** A window whose reset time has passed is back at 0%. */
@@ -1024,6 +1032,11 @@ export function claudeConfigured(person: string | null): boolean {
   if (!mp()) return srv().accounts.length > 0 || !!readJson<{ claudeAiOauth?: { accessToken?: string } } | null>(CRED_FILE, null)?.claudeAiOauth?.accessToken;
   if (!person) return false;
   return registry().accounts.some((a) => mayUse(a, person) && !a.rejected && !!tokenOf(a));
+}
+
+/** Setup tokens and server logins are independent of the local CLI. */
+export async function activeCliExpired(): Promise<boolean> {
+  return !isServer() && !localActive() && cliLoginExpired();
 }
 
 /**
