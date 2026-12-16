@@ -56,8 +56,8 @@ const STATE_TONE: Record<StackCard["state"], "neutral" | "outline" | "ok" | "bad
   open: "outline",
   back: "warn",
   decided: "neutral",
-  running: "now",
-  done: "ok",
+  running: "ok",
+  done: "neutral",
   failed: "bad",
   withdrawn: "outline",
 };
