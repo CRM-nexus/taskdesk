@@ -443,6 +443,8 @@ struct SettingsView: View {
     @State private var showDemoAccounts = UserDefaults.standard.string(forKey: "demoAccounts") != nil
     /// Settings › Environments (the map). `-demoEnvironments 1` opens it (screenshots).
     @State private var showEnvironments = UserDefaults.standard.bool(forKey: "demoEnvironments")
+    /// `-demoPage logins|keys|computer|passwords` (simulator shots of the settings lists): opens that page at once.
+    @State private var demoPage = UserDefaults.standard.string(forKey: "demoPage")
     /// Settings › Notifications. `-demoNotifications 1` opens it (screenshots).
     @State private var showNotifications = UserDefaults.standard.bool(forKey: "demoNotifications")
     /// Server mode: the computer's state for the Your computer row (the page itself is MacView).
@@ -499,6 +501,14 @@ struct SettingsView: View {
         .navigationDestination(isPresented: $showDemoAccounts) { AIModelsView() }
         .navigationDestination(isPresented: $showEnvironments) { DevicesView() }
         .navigationDestination(isPresented: $showNotifications) { NotificationsView() }
+        .navigationDestination(isPresented: Binding(get: { demoPage != nil }, set: { if !$0 { demoPage = nil } })) {
+            switch demoPage {
+            case "keys": SecretsView()
+            case "computer": MacView()
+            case "passwords": VaultView()
+            default: LoginsView()
+            }
+        }
         .navigationBarTitleDisplayMode(inTab ? .large : .inline)
         .toolbar { if !inTab { ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { dismiss() } } } }
     }
