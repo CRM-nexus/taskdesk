@@ -405,6 +405,11 @@ class MainActivity : ComponentActivity() {
                         onBrowser = if (pick == null && hasBrowser) ({ liveUrl = "" }) else null,
                         showLater = showLaterTile,
                         showScheduled = showScheduledTile,
+                        jobs = if (pick == null) dev.taskdesk.mobile.ui.JobActions(
+                            run = { t, j -> j.id?.let { store.scheduledRunNow(t.id, it, dev.taskdesk.mobile.ui.jobName(t, j)) } },
+                            pause = { t, j -> j.id?.let { store.scheduledPause(t.id, it, dev.taskdesk.mobile.ui.jobName(t, j), j.paused != null) } },
+                            delete = { t, j -> j.id?.let { store.scheduledDelete(t.id, it, dev.taskdesk.mobile.ui.jobName(t, j)) } },
+                        ) else null,
                     )
                 }
                 val taskList: @Composable () -> Unit = { taskListFor(null) }

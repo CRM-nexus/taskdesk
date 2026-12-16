@@ -780,7 +780,7 @@ struct TaskListView: View {
             }
         }
         if !pins.isEmpty { Section { ForEach(pins) { t in row(t) } } header: { listHead(tr("Pinned"), pins.count) } }
-        if Projects.shows(store.projects) {
+        if Projects.shows(store.projects) && section != .workflows {
             // Sorted by projects (the person's choice on the computer): one section per project, then the chats in none.
             projectRows(section == .input ? unpinned(store.needsInput) + unpinned(store.working) : unpinned(store.list(section)))
             if section == .archived {
@@ -791,6 +791,10 @@ struct TaskListView: View {
         } else if section == .input {
             nowRows
             viewTiles
+        } else if section == .workflows {
+            // Scheduled: a table, one row per schedule (ScheduledTable.swift, the web's ScheduledPage).
+            let rest = store.list(section)
+            if !rest.isEmpty { ScheduledRows(tasks: rest, open: { open($0) }) }
         } else {
             let rest = unpinned(store.list(section))
             if !rest.isEmpty {

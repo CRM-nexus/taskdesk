@@ -82,6 +82,8 @@ import dev.taskdesk.mobile.Pins
 import dev.taskdesk.mobile.Unread
 import dev.taskdesk.mobile.Priority
 import dev.taskdesk.mobile.RowStatus
+import dev.taskdesk.mobile.BotRules
+import androidx.compose.material3.TextButton
 import dev.taskdesk.mobile.Segment
 import dev.taskdesk.mobile.TeamRule
 import dev.taskdesk.mobile.View
@@ -228,6 +230,8 @@ fun TaskListScreen(
     /** Settings › App › Sidebar: whether the Later and Scheduled tiles show under Chats on this device. */
     showLater: Boolean = true,
     showScheduled: Boolean = true,
+    /** Scheduled: a job's Run now, Pause or Resume and Delete (Store.scheduledRunNow and the others); null: no menu. */
+    jobs: JobActions? = null,
 ) {
     val p = LocalPalette.current
     // Chats: Active (with the working chip, Needs you · Working as two segments); Later, Scheduled and Archived open
@@ -372,7 +376,10 @@ fun TaskListScreen(
                             )
                         }
                     }
-                    (if (byProject) top else sections).forEach { s ->
+                    // Scheduled: one row per schedule (web ScheduledPage), not per chat.
+                    val jobTable = segment == Segment.FLOWS && pick == null
+                    if (jobTable) scheduledTable(rows, onOpen = { onOpen(it) }, actions = jobs, offline = offline)
+                    if (!jobTable) (if (byProject) top else sections).forEach { s ->
                         if (s.head != null) item(key = "head-" + s.head.substringBefore(" ·")) {
                             val offer = s.head.startsWith(OFFER_HEAD)
                             Row(Modifier.semantics(mergeDescendants = true) { heading() }.padding(start = 16.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -387,7 +394,7 @@ fun TaskListScreen(
                         rowItems(s.rows)
                     }
                     // Sorted by projects: each project under its heading (chevron, name, count, its menu), then No project.
-                    projectSections.forEach { ps ->
+                    if (!jobTable) projectSections.forEach { ps ->
                         val pid = ps.projectId
                         item(key = "project-" + (pid ?: "none")) {
                             if (pid == null) Text(tr(dev.taskdesk.mobile.Projects.NO_PROJECT) + " · " + ps.count, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = p.inkMuted,
@@ -834,5 +841,136 @@ private fun FilterItem(label: String, on: Boolean, pick: () -> Unit) {
         text = { Text(label, fontWeight = if (on) FontWeight.SemiBold else null) },
         trailingIcon = { if (on) Icon(Icons.Filled.Check, null, tint = LocalPalette.current.ink) },
         onClick = pick,
+    )
+}
+
+/** What a scheduled job's row menu does (MainActivity: Store.scheduledRunNow, scheduledPause, scheduledDelete). */
+class JobActions(
+    val run: (TaskItem, TaskItem.Workflow.Job) -> Unit,
+    val pause: (TaskItem, TaskItem.Workflow.Job) -> Unit,
+    val delete: (TaskItem, TaskItem.Workflow.Job) -> Unit,
+)
+
+/** A short name for a job (web/TaskPages.tsx jobName): its title, else its prompt up to the first "run." or sentence end,
+ *  else the chat's title. */
+internal fun jobName(t: TaskItem, j: TaskItem.Workflow.Job): String {
+    j.title?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    val pr = j.prompt?.trim().orEmpty()
+    if (pr.isEmpty()) return RowStatus.title(t)
+    val first = pr.split(Regex("\\s+run\\b|(?<=[.!?])\\s"))[0]
+    return if (first.length > 60) first.take(57) + "…" else first
+}
+
+/**
+ * Scheduled as a table (web/TaskPages.tsx ScheduledPage, the iPhone's ScheduledTable): one row per schedule of every chat,
+ * the running ones first, then the ones that need you, then by their next run, paused ones last. Columns Job (its mark: a
+ * green dot while it runs, the chat's needs-you mark, a pause icon while paused, else a muted dot), Schedule (only on a
+ * wide screen), Next, Last (an icon: check reported, minus nothing new, x failed, and the time since; the report on a long
+ * press); a tap opens its chat, ⋮ has Run now, Pause or Resume and Delete (asked first).
+ */
+internal fun androidx.compose.foundation.lazy.LazyListScope.scheduledTable(
+    rows: List<Pair<View, TaskItem>>,
+    onOpen: (String) -> Unit,
+    actions: JobActions?,
+    offline: Boolean,
+) {
+    fun rank(v: View, t: TaskItem, j: TaskItem.Workflow.Job): Int {
+        val m = RowStatus.mark(RowStatus.input(t, v))
+        return if (m == RowStatus.Mark.WORKING) 0 else if (v == View.INPUT) 1 else if (j.paused != null) 3 else 2
+    }
+    val jobs = rows.flatMap { (v, t) -> t.workflow?.jobs.orEmpty().map { Triple(v, t, it) } }
+        .sortedWith(compareBy({ rank(it.first, it.second, it.third) }, { it.third.nextRunAt ?: Double.MAX_VALUE }))
+    if (jobs.isEmpty()) return
+    item(key = "sched-head") { ScheduledHead() }
+    items(jobs, key = { (_, t, j) -> "job-${t.id}-${j.id ?: j.cron}" }) { (v, t, j) ->
+        JobRow(v, t, j, onOpen, actions, offline)
+        HorizontalDivider(color = LocalPalette.current.line, modifier = Modifier.padding(start = 16.dp))
+    }
+}
+
+/** Wide enough for the Schedule column (the web hides it under 560 px). */
+@Composable
+private fun schedWide(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 560
+
+private val NEXT_W = 92.dp
+private val LAST_W = 84.dp
+
+@Composable
+private fun ScheduledHead() {
+    val p = LocalPalette.current
+    val st = MaterialTheme.typography.labelSmall
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 6.dp).semantics { heading() }, verticalAlignment = Alignment.CenterVertically) {
+        Text(tr("Job"), Modifier.weight(1.4f).padding(start = 26.dp, end = 8.dp), style = st, color = p.inkMuted, fontWeight = FontWeight.SemiBold)
+        if (schedWide()) Text(tr("Schedule"), Modifier.weight(1f), style = st, color = p.inkMuted, fontWeight = FontWeight.SemiBold)
+        Text(tr("Next"), Modifier.width(NEXT_W), style = st, color = p.inkMuted, fontWeight = FontWeight.SemiBold)
+        Text(tr("Last"), Modifier.width(LAST_W), style = st, color = p.inkMuted, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(36.dp))
+    }
+    HorizontalDivider(color = p.line)
+}
+
+@Composable
+private fun JobRow(v: View, t: TaskItem, j: TaskItem.Workflow.Job, onOpen: (String) -> Unit, actions: JobActions?, offline: Boolean) {
+    val p = LocalPalette.current
+    val name = jobName(t, j)
+    val mark = RowStatus.mark(RowStatus.input(t, v))
+    val paused = j.paused != null
+    var deleting by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clickable { onOpen(t.id) }.padding(start = 16.dp, end = 8.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1.4f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(18.dp), contentAlignment = Alignment.Center) {
+                when {
+                    mark == RowStatus.Mark.WORKING -> Tip(tr("Running")) { Dot(DotTone.ok, label = tr("Running")) }
+                    v == View.INPUT -> RowMark(mark)
+                    paused -> IconCell(tr("Paused"), LineIcons.Pause, CellTone.WARN)
+                    else -> Tip(tr("Waiting for its next run")) { Dot(DotTone.muted, label = tr("Waiting for its next run")) }
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            val about = listOfNotNull(RowStatus.title(t).takeIf { it != name }?.let { tr("Chat: {name}", "name" to it) }).joinToString(" · ")
+            Tip(if (about.isEmpty()) name else "$name · $about") {
+                Text(name, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        if (schedWide()) Text(BotRules.cronWords(j.cron), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = p.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val next = if (paused) tr("paused") else j.nextRunAt?.let { BotRules.whenText(it) } ?: "–" // i18n-ignore: a dash
+        Tip(if (schedWide()) next else "${BotRules.cronWords(j.cron)} · $next") {
+            Text(next, Modifier.width(NEXT_W), style = MaterialTheme.typography.bodySmall, color = if (paused) p.inkFaint else p.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val l = j.last
+        val (icon, tone, how) = when (l?.end) {
+            null -> Triple(null, CellTone.NONE, "")
+            "failed" -> Triple(LineIcons.Close, CellTone.BAD, tr("Failed"))
+            "quiet" -> Triple(LineIcons.Minus, CellTone.NONE, tr("Nothing new"))
+            else -> Triple(LineIcons.Check, CellTone.OK, tr("Reported"))
+        }
+        val since = l?.let { ago(it.at.toLong()) } ?: "–" // i18n-ignore: a dash
+        val text = l?.text?.trim().orEmpty()
+        val tip = if (l == null) tr("Not run yet") else "$how · $since" + if (text.isNotEmpty()) ": " + (if (text.length > 400) text.take(397) + "…" else text) else ""
+        Tip(tip) {
+            Row(Modifier.width(LAST_W).semantics(mergeDescendants = true) { contentDescription = tip }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (icon != null) Icon(icon, null, Modifier.size(14.dp), tint = toneColor(tone))
+                Text(since, style = MaterialTheme.typography.bodySmall, color = if (tone == CellTone.BAD) p.danger else p.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        var open by remember { mutableStateOf(false) }
+        Box(Modifier.width(36.dp)) {
+            if (actions != null && j.id != null) {
+                IconButton(onClick = { open = true }, enabled = !offline, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.MoreVert, tr("More actions"), tint = p.inkMuted) }
+                DropdownMenu(open, { open = false }) {
+                    DropdownMenuItem(text = { Text(tr("Run now")) }, leadingIcon = { Icon(LineIcons.Play, null, Modifier.size(16.dp)) }, onClick = { open = false; actions.run(t, j) })
+                    DropdownMenuItem(text = { Text(if (paused) tr("Resume") else tr("Pause")) }, leadingIcon = { Icon(if (paused) LineIcons.Repeat else LineIcons.Pause, null, Modifier.size(16.dp)) }, onClick = { open = false; actions.pause(t, j) })
+                    HorizontalDivider(color = p.line)
+                    DropdownMenuItem(text = { Text(tr("Delete"), color = p.danger) }, leadingIcon = { Icon(LineIcons.Trash, null, Modifier.size(16.dp), tint = p.danger) }, onClick = { open = false; deleting = true })
+                }
+            }
+        }
+    }
+    if (deleting && actions != null) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { deleting = false },
+        title = { Text(tr("Delete the schedule {name}?", "name" to name)) },
+        text = { Text(tr("The chat stays; it no longer runs on this schedule.")) },
+        confirmButton = { TextButton(onClick = { deleting = false; actions.delete(t, j) }) { Text(tr("Delete"), color = p.danger, fontWeight = FontWeight.SemiBold) } },
+        dismissButton = { TextButton(onClick = { deleting = false }) { Text(tr("Cancel")) } },
     )
 }

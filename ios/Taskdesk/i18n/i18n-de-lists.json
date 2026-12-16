@@ -710,5 +710,14 @@
   "Only when I ask": "Nur wenn ich es sage",
   "AI agents add or edit your to-dos only when you tell them to or approve it": "KI-Agenten legen oder bearbeiten deine To-dos nur, wenn du es sagst oder zustimmst",
   "Never": "Nie",
-  "AI agents can't add, edit or tick your to-dos": "KI-Agenten können deine To-dos nicht anlegen, bearbeiten oder abhaken"
+  "AI agents can't add, edit or tick your to-dos": "KI-Agenten können deine To-dos nicht anlegen, bearbeiten oder abhaken",
+  "Schedule": "Zeitplan",
+  "Last": "Letzter",
+  "paused": "pausiert",
+  "Chat: {name}": "Chat: {name}",
+  "More actions": "Weitere Aktionen",
+  "Waiting for its next run": "Wartet auf den nächsten Lauf",
+  "Not run yet": "Noch nicht gelaufen",
+  "Delete the schedule {name}?": "Zeitplan {name} löschen?",
+  "The chat stays; it no longer runs on this schedule.": "Der Chat bleibt; er läuft nur nicht mehr nach diesem Zeitplan."
 }

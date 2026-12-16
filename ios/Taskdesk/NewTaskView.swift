@@ -139,12 +139,7 @@ struct NewTaskView: View {
                 if store.places.count > 1 && !incognito && store.developer {
                     Section {
                         Picker(tr("Runs on"), selection: $place) {
-                            ForEach(store.places) { p in
-                                VStack(alignment: .leading) {
-                                    Text(p.name)
-                                    Text(p.subtitle).font(.caption).foregroundStyle(.secondary)
-                                }.tag(p.id)
-                            }
+                            ForEach(store.places) { p in PlaceRowLabel(place: p).tag(p.id) }
                         }
                         .pickerStyle(.navigationLink)
                     } header: { Text(tr("Place")) } footer: {

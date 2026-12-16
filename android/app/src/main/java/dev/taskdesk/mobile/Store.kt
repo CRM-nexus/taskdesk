@@ -1207,6 +1207,16 @@ class Store(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { if (call { it.action(id, name, body) }) then?.invoke() }
     }
 
+    /** Scheduled (web/TaskPages.tsx ScheduledPage `act`): Run now, Pause or Resume and Delete of one schedule (`jobId`)
+     *  of a chat; the list reads again after it (`call`), a toast says what happened. */
+    fun scheduledRunNow(id: String, jobId: String, name: String) = jobAct(id, "run-job", jobId, tr("Started: {name}", "name" to name))
+    fun scheduledPause(id: String, jobId: String, name: String, paused: Boolean) =
+        jobAct(id, if (paused) "resume-job" else "pause-job", jobId, if (paused) tr("Resumed: {name}", "name" to name) else tr("Paused: {name}", "name" to name))
+    fun scheduledDelete(id: String, jobId: String, name: String) = jobAct(id, "unschedule", jobId, tr("Deleted: {name}", "name" to name))
+    private fun jobAct(id: String, name: String, jobId: String, done: String) {
+        viewModelScope.launch { if (call { it.action(id, name, mapOf("jobId" to jobId)) }) toast.value = Toast(done) }
+    }
+
     /** A Bot's sheet: one task action (`bot`, `rename`, `run-job`, `pause-job`, `resume-job`); `done` says whether it
      *  worked. The Bots are read again after it, so the sheet shows the change. */
     fun botAction(id: String, name: String, body: Map<String, Any?>, done: (Boolean) -> Unit = {}) {

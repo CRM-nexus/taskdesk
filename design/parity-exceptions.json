@@ -78,7 +78,7 @@
       "Use {sites}?"
     ],
     "decision": "Main interface review 2026-12-16, exc-phone-keys / approval.connector",
-    "review": "Web now supports local Later dismissal for approval prompts. Unlinked phone grants still require the phone vault key; sealed credentials still offer shared approval."
+    "review": "Phone icon-column lists only display sealed/unsealing status on connector rows without changing how unlinked phone grants or sealed approvals work; the exception still applies."
   },
   "interface.approval.sms": {
     "on": [
@@ -137,7 +137,7 @@
       "longClick"
     ],
     "decision": "Main interface review 2026-12-16, exc-touch / browser.long-press",
-    "review": "Search unification across web, iOS and Android did not change browser touch gestures or desktop context clicks; the Android chat split moved the message long-press handler into its own file without a change; the exception still applies."
+    "review": "Settings list icon-column tooltips use long press on phones without changing browser touch gestures or desktop context clicks; the exception still applies."
   },
   "settings.passwords.bind-key": {
     "on": [
